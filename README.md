@@ -151,6 +151,11 @@ each with a thin caller in the app repo:
   version` and root `pyproject.toml [project].version` to `version` on a
   `release/vX.Y.Z` branch and opens a "Release vX.Y.Z" PR. It never writes to
   main directly; opening the PR runs the normal PR gate.
+  Both inputs are validated before anything is stamped: `version` must be
+  exactly `X.Y.Z` (digits only — no leading `v`, no pre-release or build
+  suffix such as `1.2.3-rc1`), and `app_id` must be a plain directory name
+  (letters, digits, `_`, `.`, `-`; no `/`, not starting with `.` or `-`).
+  Anything else fails the run.
 - `.github/workflows/release.yml` (`workflow_call`; inputs `app_id`, `version`
   optional, `cloud_gate` default `false`, `splunk_versions` required,
   `splunkbase_app_id`, `python_version`, `runner`,
