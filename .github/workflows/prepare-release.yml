@@ -59,13 +59,35 @@ jobs:
           ref: main
           path: .splunk-app-ci
 
+      # Caller inputs reach the shell only as environment variables, never as
+      # ${{ }} text inside a script: an expression is pasted into the script
+      # before bash parses it, so a crafted value would run as code with this
+      # job's write token. The format checks stop a value that is not a version
+      # or an app id before it names a branch, a path or a PR.
+      - name: Validate inputs
+        env:
+          VERSION: ${{ inputs.version }}
+          APP_ID: ${{ inputs.app_id }}
+        run: |
+          if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::version must be X.Y.Z (digits only, no leading v)."
+            exit 1
+          fi
+          if [[ ! "$APP_ID" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+            echo "::error::app_id must be a plain directory name (letters, digits, '_', '.', '-')."
+            exit 1
+          fi
+
       # Stamp both source-of-truth files in place so the repo always shows the
       # released version once the PR merges (ADR-0004).
       - name: Stamp version into app.conf + pyproject.toml
+        env:
+          VERSION: ${{ inputs.version }}
+          APP_ID: ${{ inputs.app_id }}
         run: >
           PYTHONPATH=.splunk-app-ci python -m splunk_app_ci stamp
-          --version "${{ inputs.version }}"
-          --app-conf "${{ inputs.app_id }}/default/app.conf"
+          --version "$VERSION"
+          --app-conf "$APP_ID/default/app.conf"
           --pyproject pyproject.toml
 
       - name: Configure git identity
@@ -78,20 +100,22 @@ jobs:
       - name: Commit and open release PR
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+          APP_ID: ${{ inputs.app_id }}
         run: |
-          branch="release/v${{ inputs.version }}"
+          branch="release/v${VERSION}"
           git checkout -b "$branch"
-          git add "${{ inputs.app_id }}/default/app.conf" pyproject.toml
-          git commit -m "Release v${{ inputs.version }}: stamp app.conf + pyproject version"
+          git add "${APP_ID}/default/app.conf" pyproject.toml
+          git commit -m "Release v${VERSION}: stamp app.conf + pyproject version"
           git push -u origin "$branch"
           gh pr create \
             --base main \
             --head "$branch" \
-            --title "Release v${{ inputs.version }}" \
-            --body "Automated release preparation for v${{ inputs.version }} (ADR-0004).
+            --title "Release v${VERSION}" \
+            --body "Automated release preparation for v${VERSION} (ADR-0004).
 
-          Stamps to v${{ inputs.version }}:
-          - \`${{ inputs.app_id }}/default/app.conf\` \`[launcher] version\`
+          Stamps to v${VERSION}:
+          - \`${APP_ID}/default/app.conf\` \`[launcher] version\`
           - root \`pyproject.toml\` \`[project].version\`
 
-          After merge, push the tag \`v${{ inputs.version }}\` on the merged commit to trigger the release workflow (package -> AppInspect API -> GitHub Release)."
+          After merge, push the tag \`v${VERSION}\` on the merged commit to trigger the release workflow (package -> AppInspect API -> GitHub Release)."

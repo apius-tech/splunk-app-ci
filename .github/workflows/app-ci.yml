@@ -151,7 +151,9 @@ jobs:
           echo "dir=$dir" >> "$GITHUB_OUTPUT"
 
       - name: Build package for inspection
-        run: PYTHONPATH=.splunk-app-ci python -m splunk_app_ci package --app-dir "${{ steps.pkg.outputs.dir }}" --version 0.0.0 --dest dist
+        env:
+          PKG_DIR: ${{ steps.pkg.outputs.dir }}
+        run: PYTHONPATH=.splunk-app-ci python -m splunk_app_ci package --app-dir "$PKG_DIR" --version 0.0.0 --dest dist
 
       # This is the fast base-check PR gate: standard checks run and block on
       # errors/failures. Cloud vetting is a release-time API concern (advisory)

@@ -251,10 +251,13 @@ jobs:
       # AppInspect API action globs the directory, so dist/ holds only this
       # single tarball.
       - name: Build package
+        env:
+          PKG_DIR: ${{ steps.pkg.outputs.dir }}
+          APP_VERSION: ${{ needs.resolve.outputs.version }}
         run: >
           PYTHONPATH=.splunk-app-ci python -m splunk_app_ci package
-          --app-dir "${{ steps.pkg.outputs.dir }}"
-          --version "${{ needs.resolve.outputs.version }}"
+          --app-dir "$PKG_DIR"
+          --version "$APP_VERSION"
           --dest dist
 
       # Base (non-cloud) vetting. failOnError is hardcoded true in the action,
@@ -319,11 +322,13 @@ jobs:
       - name: Create GitHub Release (creates the tag when absent)
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.resolve.outputs.version }}
+          TARGET_SHA: ${{ github.sha }}
         run: >
-          gh release create "v${{ needs.resolve.outputs.version }}"
+          gh release create "v$APP_VERSION"
           dist/*.tar.gz
-          --target "${{ github.sha }}"
-          --title "v${{ needs.resolve.outputs.version }}"
+          --target "$TARGET_SHA"
+          --title "v$APP_VERSION"
           --generate-notes
 
   # Gated Splunkbase publish (ADR-0006, slice #6). Runs only after the GitHub
@@ -347,13 +352,17 @@ jobs:
     environment: splunkbase
     steps:
       - name: Confirm Splunkbase target
+        env:
+          SB_APP_ID: ${{ inputs.splunkbase_app_id }}
+          APP_ID: ${{ inputs.app_id }}
+          APP_VERSION: ${{ needs.resolve.outputs.version }}
         run: |
-          if [ -z "${{ inputs.splunkbase_app_id }}" ]; then
+          if [ -z "$SB_APP_ID" ]; then
             echo "No SPLUNKBASE_APP_ID set — first publish is manual; skipping Splunkbase upload."
             echo "Create the Splunkbase listing manually, then set the SPLUNKBASE_APP_ID repo variable."
             exit 1
           fi
-          echo "Publishing ${{ inputs.app_id }}-${{ needs.resolve.outputs.version }} to Splunkbase app id ${{ inputs.splunkbase_app_id }} (pending environment approval)."
+          echo "Publishing ${APP_ID}-${APP_VERSION} to Splunkbase app id ${SB_APP_ID} (pending environment approval)."
 
       # Promote the exact artifact the release job inspected and attached to the
       # GitHub Release — no rebuild, so the published bytes cannot drift from the
